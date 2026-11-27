@@ -198,7 +198,7 @@ function App() {
         )}
         {tab === 'carros' && profile.perfil === 'admin' && <Carros notify={notify} />}
         {tab === 'locais' && profile.perfil === 'admin' && <Locais notify={notify} />}
-        {tab === 'usuarios' && profile.perfil === 'admin' && <Usuarios notify={notify} />}
+        {tab === 'usuarios' && profile.perfil === 'admin' && <Usuarios profile={profile} notify={notify} />}
         {tab === 'consulta' && <Consulta profile={profile} online={online} notify={notify} />}
       </main>
       <nav className="bottom-nav" aria-label="Navegação principal">
@@ -792,11 +792,12 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
 
 function Carros({ notify }) {
   const [items, setItems] = useState([])
-  const [form, setForm] = useState({ nome: '', comprimento: '', largura: '', altura: '' })
+  const [form, setForm] = useState({ nome: '', modelo: '', comprimento: '', largura: '', altura: '' })
   const [foto, setFoto] = useState(null)
   const [fotoPreview, setFotoPreview] = useState('')
   const [editing, setEditing] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
   const fotoInputRef = useRef(null)
   const photoMap = useCarPhotos(items, navigator.onLine)
 
@@ -818,7 +819,7 @@ function Carros({ notify }) {
     setFoto(null)
     if (fotoPreview) URL.revokeObjectURL(fotoPreview)
     setFotoPreview('')
-    setForm({ nome: '', comprimento: '', largura: '', altura: '' })
+    setForm({ nome: '', modelo: '', comprimento: '', largura: '', altura: '' })
     if (fotoInputRef.current) fotoInputRef.current.value = ''
   }
 
@@ -836,6 +837,7 @@ function Carros({ notify }) {
       }
       const payload = {
         nome: form.nome,
+        modelo: form.modelo.trim() || null,
         foto_url: fotoUrl,
         comprimento: form.comprimento ? Number(form.comprimento) : null,
         largura: form.largura ? Number(form.largura) : null,
@@ -864,6 +866,7 @@ function Carros({ notify }) {
     setFotoPreview('')
     setForm({
       nome: item.nome,
+      modelo: item.modelo ?? '',
       comprimento: item.comprimento ?? '',
       largura: item.largura ?? '',
       altura: item.altura ?? '',
@@ -874,6 +877,36 @@ function Carros({ notify }) {
     const { error } = await supabase.from('carros').update({ ativo: !item.ativo }).eq('id', item.id)
     if (error) notify('Não foi possível alterar o carro.')
     else { notify(item.ativo ? 'Carro desativado.' : 'Carro reativado.'); load() }
+  }
+
+  async function remove(item) {
+    if (!window.confirm(`Excluir permanentemente o carro "${item.nome}"? Esta ação não pode ser desfeita.`)) return
+    setDeletingId(item.id)
+    try {
+      const { data: records, error: recordsError } = await supabase
+        .from('registros_inventario').select('id').eq('carro_id', item.id).limit(1)
+      if (recordsError) throw recordsError
+      if (records?.length) {
+        notify('Não é possível excluir este carro porque há registros de inventário associados. Desative-o para preservar o histórico.')
+        return
+      }
+
+      const { error } = await supabase.from('carros').delete().eq('id', item.id)
+      if (error) {
+        if (error.code === '23503') {
+          notify('Não é possível excluir este carro porque há registros de inventário associados. Desative-o para preservar o histórico.')
+          return
+        }
+        throw error
+      }
+      if (editing?.id === item.id) resetForm()
+      notify('Carro excluído.')
+      await load()
+    } catch (error) {
+      notify(error.message || 'Não foi possível excluir o carro.')
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   const currentPreview = fotoPreview || (editing ? photoMap[editing.id] : '')
@@ -896,6 +929,10 @@ function Carros({ notify }) {
         <label>Nome / tipo
           <input placeholder="Ex.: Carro Gaiola" value={form.nome}
             onChange={(e) => setForm({ ...form, nome: e.target.value })} required />
+        </label>
+        <label>Modelo (opcional)
+          <input placeholder="Ex.: Accelo 1016" value={form.modelo}
+            onChange={(e) => setForm({ ...form, modelo: e.target.value })} />
         </label>
         <div className="field">
           <span>Foto do veículo (câmera ou galeria)</span>
@@ -949,12 +986,17 @@ function Carros({ notify }) {
                     {item.ativo ? 'Ativo' : 'Inativo'}
                   </span>
                 </div>
+                {item.modelo && <small>Modelo: {item.modelo}</small>}
                 <small>{item.comprimento ?? '--'} × {item.largura ?? '--'} × {item.altura ?? '--'} m</small>
               </div>
               <div className="item-actions">
                 <button type="button" className="secondary" onClick={() => edit(item)}>Editar</button>
                 <button type="button" className={item.ativo ? 'danger' : 'success'} onClick={() => toggle(item)}>
                   {item.ativo ? 'Desativar' : 'Reativar'}
+                </button>
+                <button type="button" className="danger" onClick={() => remove(item)}
+                  disabled={deletingId === item.id}>
+                  {deletingId === item.id ? 'Excluindo...' : 'Excluir'}
                 </button>
               </div>
             </article>
@@ -965,10 +1007,11 @@ function Carros({ notify }) {
   )
 }
 
-function Usuarios({ notify }) {
+function Usuarios({ profile, notify }) {
   const [items, setItems] = useState([])
   const [form, setForm] = useState({ nome: '', matricula: '', pin: '', perfil: 'coletor' })
   const [busy, setBusy] = useState(false)
+  const activeAdminCount = items.filter((item) => item.perfil === 'admin' && item.ativo).length
 
   async function load() {
     const { data, error } = await supabase.from('usuarios').select('*').order('nome')
@@ -994,7 +1037,22 @@ function Usuarios({ notify }) {
   async function action(id, action, extra = {}) {
     const { error } = await supabase.functions.invoke('admin-users', { body: { action, id, ...extra } })
     if (error) notify(error.message || 'Não foi possível concluir a ação.')
-    else { notify('Usuário atualizado.'); load() }
+    else { notify(action === 'delete' ? 'Usuário excluído.' : 'Usuário atualizado.'); load() }
+  }
+
+  async function remove(item) {
+    if (!window.confirm(`Excluir permanentemente o usuário "${item.nome}"? Esta ação não pode ser desfeita.`)) return
+    const { data: records, error } = await supabase
+      .from('registros_inventario').select('id').eq('usuario_id', item.id).limit(1)
+    if (error) {
+      notify(error.message || 'Não foi possível verificar os registros do usuário.')
+      return
+    }
+    if (records?.length) {
+      notify('Não é possível excluir este usuário porque ele possui registros de inventário. Desative-o para preservar o histórico.')
+      return
+    }
+    await action(item.id, 'delete')
   }
 
   return (
@@ -1025,6 +1083,15 @@ function Usuarios({ notify }) {
               <button className={item.ativo ? 'danger' : 'success'} onClick={() => action(item.id, item.ativo ? 'deactivate' : 'reactivate')}>
                 {item.ativo ? 'Desativar' : 'Reativar'}
               </button>
+              <button className="danger" onClick={() => remove(item)}
+                disabled={item.id === profile.id || (item.perfil === 'admin' && item.ativo && activeAdminCount <= 1)}
+                title={item.id === profile.id
+                  ? 'Não é possível excluir o próprio usuário'
+                  : item.perfil === 'admin' && item.ativo && activeAdminCount <= 1
+                    ? 'Não é possível excluir o último administrador ativo'
+                    : undefined}>
+                Excluir
+              </button>
             </div>
           </article>
         ))}
@@ -1038,6 +1105,7 @@ function Locais({ notify }) {
   const [nome, setNome] = useState('')
   const [editing, setEditing] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
 
   async function load() {
     const { data, error } = await supabase.from('locais').select('*').order('nome')
@@ -1082,6 +1150,22 @@ function Locais({ notify }) {
     else { notify(item.ativo ? 'Local desativado.' : 'Local reativado.'); load() }
   }
 
+  async function remove(item) {
+    if (!window.confirm(`Excluir permanentemente o local "${item.nome}"? Esta ação não pode ser desfeita.`)) return
+    setDeletingId(item.id)
+    try {
+      const { error } = await supabase.from('locais').delete().eq('id', item.id)
+      if (error) throw error
+      if (editing?.id === item.id) resetForm()
+      notify('Local excluído.')
+      await load()
+    } catch (error) {
+      notify(error.message || 'Não foi possível excluir o local.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <section className="screen">
       <div className="screen-header">
@@ -1124,6 +1208,10 @@ function Locais({ notify }) {
               <button type="button" className="secondary" onClick={() => { setEditing(item); setNome(item.nome) }}>Editar</button>
               <button type="button" className={item.ativo ? 'danger' : 'success'} onClick={() => toggle(item)}>
                 {item.ativo ? 'Desativar' : 'Reativar'}
+              </button>
+              <button type="button" className="danger" onClick={() => remove(item)}
+                disabled={deletingId === item.id}>
+                {deletingId === item.id ? 'Excluindo...' : 'Excluir'}
               </button>
             </div>
           </article>

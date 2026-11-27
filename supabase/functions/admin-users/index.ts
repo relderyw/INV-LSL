@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
@@ -65,8 +66,36 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders })
     }
 
+    if (body.action === 'delete') {
+      if (body.id === user.id) throw new Error('Não é possível excluir o próprio usuário.')
+
+      const { data: target, error: targetError } = await admin
+        .from('usuarios').select('perfil, ativo').eq('id', body.id).maybeSingle()
+      if (targetError) throw targetError
+      if (!target) throw new Error('Usuário não encontrado.')
+
+      const { data: records, error: recordsError } = await admin
+        .from('registros_inventario').select('id').eq('usuario_id', body.id).limit(1)
+      if (recordsError) throw recordsError
+      if (records?.length) {
+        throw new Error('Não é possível excluir este usuário porque ele possui registros de inventário. Desative-o para preservar o histórico.')
+      }
+
+      if (target.perfil === 'admin' && target.ativo) {
+        const { count, error: adminsError } = await admin
+          .from('usuarios').select('id', { count: 'exact', head: true }).eq('perfil', 'admin').eq('ativo', true)
+        if (adminsError) throw adminsError
+        if ((count || 0) <= 1) throw new Error('Não é possível excluir o último administrador ativo.')
+      }
+
+      const { error } = await admin.auth.admin.deleteUser(body.id)
+      if (error) throw error
+      return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders })
+    }
+
     throw new Error('Ação inválida.')
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), { status: 400, headers: corsHeaders })
+    const message = error instanceof Error ? error.message : String(error)
+    return new Response(JSON.stringify({ error: message }), { status: 400, headers: corsHeaders })
   }
 })

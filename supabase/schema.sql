@@ -10,6 +10,7 @@ create table if not exists public.usuarios (
 create table if not exists public.carros (
   id uuid primary key default gen_random_uuid(),
   nome text not null,
+  modelo text,
   foto_url text,
   comprimento numeric(6,2),
   largura numeric(6,2),
@@ -18,6 +19,9 @@ create table if not exists public.carros (
   ativo boolean not null default true,
   criado_em timestamptz not null default now()
 );
+
+alter table public.carros
+  add column if not exists modelo text;
 
 create table if not exists public.registros_inventario (
   id uuid primary key,
@@ -114,6 +118,9 @@ create policy "carros_admin_insert" on public.carros
 drop policy if exists "carros_admin_update" on public.carros;
 create policy "carros_admin_update" on public.carros
   for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "carros_admin_delete" on public.carros;
+create policy "carros_admin_delete" on public.carros
+  for delete using (public.is_admin());
 
 drop policy if exists "locais_ativos_ver" on public.locais;
 create policy "locais_ativos_ver" on public.locais
@@ -124,6 +131,9 @@ create policy "locais_admin_insert" on public.locais
 drop policy if exists "locais_admin_update" on public.locais;
 create policy "locais_admin_update" on public.locais
   for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "locais_admin_delete" on public.locais;
+create policy "locais_admin_delete" on public.locais
+  for delete using (public.is_admin());
 
 drop policy if exists "registros_coletor_select" on public.registros_inventario;
 drop policy if exists "registros_active_select" on public.registros_inventario;

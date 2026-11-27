@@ -329,7 +329,7 @@ input:focus, select:focus, textarea:focus {
 }
 .status-pill.active { background: #dcfce7; color: #166534; }
 .status-pill.inactive { background: #f1f5f9; color: #475569; }
-.item-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.item-actions { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .item-actions button { min-height: 40px; padding: 8px 14px; }
 .user-item { display: grid; grid-template-columns: 48px 1fr auto; }
 .avatar { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #dceaf3; color: var(--blue-dark); font-size: 20px; font-weight: 900; }
@@ -551,4 +551,6 @@ th, td { border-bottom-color: #28384d; }
   .login-brand-copy { margin-bottom: 30px; }
   .login-brand-copy h1 { font-size: 24px; }
   .item-actions button { padding: 7px 9px; font-size: 12px; }
+  .user-item { grid-template-columns: 44px minmax(0, 1fr); }
+  .user-item .item-actions { grid-column: 1 / -1; }
 }
