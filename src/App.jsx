@@ -175,11 +175,9 @@ function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-brand">
-          <div className="topbar-avatar" aria-hidden="true">
-            {profile.nome.trim().charAt(0).toUpperCase()}
-          </div>
+          <img src="/lsl-logo.png" alt="LSL" />
           <div>
-            <strong>Inventário</strong>
+            <strong>LSL - INVENTÁRIO</strong>
             <span>{profile.nome}</span>
           </div>
         </div>
@@ -273,20 +271,36 @@ function Login() {
 
   return (
     <div className="login-screen">
-      <form className="card login-card" onSubmit={submit}>
-        <div className="login-mark">INVENTÁRIO</div>
-        <h1>Entrada no app</h1>
-        <label>Matrícula
-          <input value={matricula} onChange={(e) => setMatricula(e.target.value)} autoCapitalize="none" required />
-        </label>
-        <label>PIN de 6 dígitos
-          <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            inputMode="numeric" type="password" autoComplete="current-password"
-            pattern="[0-9]{6}" minLength="6" maxLength="6" required />
-        </label>
-        {error && <p className="form-error">{error}</p>}
-        <button className="primary" disabled={busy}>{busy ? 'Entrando...' : 'Entrar'}</button>
-      </form>
+      <div className="auth-shell">
+        <section className="login-brand-panel">
+          <div className="login-brand-logo">
+            <img src="/lsl-logo.png" alt="LSL Transportes" />
+          </div>
+          <div className="login-brand-copy">
+            <span>LSL TRANSPORTES</span>
+            <h1>LSL - INVENTÁRIO</h1>
+            <p>Controle de inventário com praticidade, segurança e informação em tempo real.</p>
+          </div>
+          <div className="login-brand-footer">Acesso exclusivo para colaboradores</div>
+        </section>
+        <form className="card login-card" onSubmit={submit}>
+          <div className="login-form-heading">
+            <span>Acesso ao sistema</span>
+            <h2>Bem-vindo</h2>
+            <p>Entre com sua matrícula e PIN para continuar.</p>
+          </div>
+          <label>Matrícula
+            <input value={matricula} onChange={(e) => setMatricula(e.target.value)} autoCapitalize="none" required />
+          </label>
+          <label>PIN de 6 dígitos
+            <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              inputMode="numeric" type="password" autoComplete="current-password"
+              pattern="[0-9]{6}" minLength="6" maxLength="6" required />
+          </label>
+          {error && <p className="form-error">{error}</p>}
+          <button className="primary" disabled={busy}>{busy ? 'Entrando...' : 'Entrar'}</button>
+        </form>
+      </div>
     </div>
   )
 }

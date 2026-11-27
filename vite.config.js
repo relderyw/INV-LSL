@@ -8,18 +8,19 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.png', 'lsl-logo.png'],
       manifest: {
-        name: 'Inventário de Gaiolas',
-        short_name: 'Inventário',
+        name: 'LSL - INVENTÁRIO',
+        short_name: 'LSL Inventário',
         description: 'Contagem móvel de gaiolas em armazém',
         lang: 'pt-BR',
-        theme_color: '#0a6ea8',
-        background_color: '#eef3f7',
+        theme_color: '#082c66',
+        background_color: '#f3f5f8',
         display: 'standalone',
         start_url: '/',
         icons: [
-          { src: '/icon.svg', sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ],
       },
       workbox: {
