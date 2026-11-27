@@ -23,6 +23,7 @@ create table if not exists public.registros_inventario (
   id uuid primary key,
   carro_id uuid not null references public.carros(id),
   usuario_id uuid not null references public.usuarios(id),
+  usuario_nome text,
   quantidade int not null check (quantidade >= 1),
   local text not null,
   foto_ocorrencia_url text,
@@ -30,6 +31,14 @@ create table if not exists public.registros_inventario (
   data_hora timestamptz not null,
   recebido_em timestamptz not null default now()
 );
+
+alter table public.registros_inventario
+  add column if not exists usuario_nome text;
+
+update public.registros_inventario r
+set usuario_nome = u.nome
+from public.usuarios u
+where r.usuario_id = u.id and r.usuario_nome is null;
 
 create index if not exists registros_carro_idx on public.registros_inventario(carro_id);
 create index if not exists registros_usuario_idx on public.registros_inventario(usuario_id);
@@ -67,6 +76,25 @@ returns boolean language sql stable security definer set search_path = public as
   );
 $$;
 
+create or replace function public.set_registro_usuario_nome()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  select nome into new.usuario_nome
+  from public.usuarios
+  where id = new.usuario_id;
+
+  if new.usuario_nome is null then
+    raise exception 'Usuário inválido para registro.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists registros_inventario_set_usuario_nome on public.registros_inventario;
+create trigger registros_inventario_set_usuario_nome
+  before insert or update of usuario_id on public.registros_inventario
+  for each row execute function public.set_registro_usuario_nome();
+
 drop policy if exists "usuarios_ver_proprio" on public.usuarios;
 create policy "usuarios_ver_proprio" on public.usuarios
   for select using (id = auth.uid() or public.is_admin());
@@ -98,8 +126,9 @@ create policy "locais_admin_update" on public.locais
   for update using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "registros_coletor_select" on public.registros_inventario;
-create policy "registros_coletor_select" on public.registros_inventario
-  for select using (usuario_id = auth.uid() or public.is_admin());
+drop policy if exists "registros_active_select" on public.registros_inventario;
+create policy "registros_active_select" on public.registros_inventario
+  for select using (public.is_active());
 drop policy if exists "registros_coletor_insert" on public.registros_inventario;
 create policy "registros_coletor_insert" on public.registros_inventario
   for insert with check (public.is_active() and usuario_id = auth.uid());
@@ -127,3 +156,16 @@ create policy "storage_active_read" on storage.objects
   for select using (
     bucket_id = 'inventario-fotos' and public.is_active()
   );
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'registros_inventario'
+    ) then
+    alter publication supabase_realtime add table public.registros_inventario;
+  end if;
+end $$;

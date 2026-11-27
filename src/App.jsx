@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, isConfigured } from './lib/supabase'
 import { addPending, getPending, removePending, getCache, putCache } from './lib/offlineDb'
 import { resizeImage } from './lib/images'
@@ -155,10 +155,10 @@ function App() {
     }
   }
 
-  function notify(message) {
+  const notify = useCallback((message) => {
     setToast(message)
     window.setTimeout(() => setToast(''), 2800)
-  }
+  }, [])
 
   async function logout() {
     await supabase?.auth.signOut()
@@ -193,7 +193,7 @@ function App() {
         {tab === 'carros' && profile.perfil === 'admin' && <Carros notify={notify} />}
         {tab === 'locais' && profile.perfil === 'admin' && <Locais notify={notify} />}
         {tab === 'usuarios' && profile.perfil === 'admin' && <Usuarios notify={notify} />}
-        {tab === 'consulta' && <Consulta notify={notify} />}
+        {tab === 'consulta' && <Consulta online={online} notify={notify} />}
       </main>
       <nav className="bottom-nav" aria-label="Navegação principal">
         <button className={tab === 'inventario' ? 'active' : ''} onClick={() => setTab('inventario')}>
@@ -399,24 +399,60 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
     load()
   }, [online])
 
-  useEffect(() => {
-    if (!carroId) {
-      setSavedTotal(0)
-      return
-    }
-    loadSavedTotal()
-  }, [carroId, online, pendingCount])
-
-  async function loadSavedTotal() {
+  const loadSavedTotal = useCallback(async () => {
+    if (!carroId) return
     const pending = await getPending()
     const offlineTotal = pending.filter((item) => item.carro_id === carroId).reduce((sum, item) => sum + item.quantidade, 0)
     if (!online) {
       setSavedTotal(offlineTotal)
       return
     }
-    const { data } = await supabase.from('registros_inventario').select('quantidade').eq('carro_id', carroId)
+    const { data, error } = await supabase.from('registros_inventario').select('quantidade').eq('carro_id', carroId)
+    if (error) {
+      console.error('Falha ao atualizar total do inventário', error)
+      return
+    }
     setSavedTotal((data || []).reduce((sum, item) => sum + item.quantidade, 0) + offlineTotal)
-  }
+  }, [carroId, online])
+
+  useEffect(() => {
+    if (!carroId) {
+      setSavedTotal(0)
+      return
+    }
+    loadSavedTotal()
+  }, [carroId, online, pendingCount, loadSavedTotal])
+
+  useEffect(() => {
+    if (!carroId || !online || !supabase) return
+
+    const channel = supabase
+      .channel(`inventario-${carroId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'registros_inventario',
+        filter: `carro_id=eq.${carroId}`,
+      }, () => { loadSavedTotal() })
+      .subscribe((status, error) => {
+        if (status === 'SUBSCRIBED') loadSavedTotal()
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Falha na atualização em tempo real do inventário', error || status)
+        }
+      })
+
+    const refreshVisible = () => {
+      if (document.visibilityState === 'visible') loadSavedTotal()
+    }
+    window.addEventListener('focus', loadSavedTotal)
+    document.addEventListener('visibilitychange', refreshVisible)
+
+    return () => {
+      window.removeEventListener('focus', loadSavedTotal)
+      document.removeEventListener('visibilitychange', refreshVisible)
+      supabase.removeChannel(channel)
+    }
+  }, [carroId, online, loadSavedTotal])
 
   const carro = carros.find((item) => item.id === carroId)
 
@@ -482,7 +518,7 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
     setManutencao(INITIAL_MANUTENCAO)
     await refreshPending()
     notify(navigator.onLine ? 'Contagem salva. Enviando...' : 'Contagem salva no aparelho.')
-    if (navigator.onLine) syncPending()
+    if (navigator.onLine) syncPending().finally(refreshPending)
   }
 
   const carPhoto = carro ? photoMap[carro.id] : ''
@@ -1067,14 +1103,14 @@ function Locais({ notify }) {
   )
 }
 
-function Consulta({ notify }) {
+function Consulta({ online, notify }) {
   const [records, setRecords] = useState([])
   const [carros, setCarros] = useState([])
   const [usuarios, setUsuarios] = useState([])
   const [locais, setLocais] = useState(LOCAIS)
   const [filters, setFilters] = useState({ data: '', carro: '', usuario: '', local: '' })
 
-  async function load() {
+  const load = useCallback(async () => {
     let query = supabase.from('registros_inventario').select('*, carros(nome), usuarios(nome, matricula)')
       .order('data_hora', { ascending: false })
     if (filters.data) {
@@ -1083,20 +1119,56 @@ function Consulta({ notify }) {
     if (filters.carro) query = query.eq('carro_id', filters.carro)
     if (filters.usuario) query = query.eq('usuario_id', filters.usuario)
     if (filters.local) query = query.eq('local', filters.local)
-    const [{ data }, cars, users, locs] = await Promise.all([
+    const [{ data, error }, cars, users, locs] = await Promise.all([
       query,
       supabase.from('carros').select('id,nome').order('nome'),
       supabase.from('usuarios').select('id,nome').order('nome'),
       supabase.from('locais').select('nome').order('nome'),
     ])
+    if (error) {
+      console.error('Falha ao carregar registros do inventário', error)
+      notify('Não foi possível atualizar a consulta do inventário.')
+      return
+    }
     setRecords(data || [])
     setCarros(cars.data || [])
     setUsuarios(users.data || [])
     if (!locs.error && locs.data?.length) {
       setLocais(locs.data.map((item) => item.nome))
     }
-  }
-  useEffect(() => { load() }, [])
+  }, [filters, notify])
+
+  useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    if (!online || !supabase) return
+
+    const channel = supabase
+      .channel('consulta-registros-inventario')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'registros_inventario',
+      }, () => { load() })
+      .subscribe((status, error) => {
+        if (status === 'SUBSCRIBED') load()
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Falha na atualização em tempo real da consulta', error || status)
+        }
+      })
+
+    const refreshVisible = () => {
+      if (document.visibilityState === 'visible') load()
+    }
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', refreshVisible)
+
+    return () => {
+      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', refreshVisible)
+      supabase.removeChannel(channel)
+    }
+  }, [load, online])
 
   async function download() {
     const rows = [
@@ -1105,7 +1177,7 @@ function Consulta({ notify }) {
         formatDateTime(item.data_hora),
         item.carros?.nome || '',
         item.quantidade,
-        item.usuarios?.nome || '',
+        item.usuario_nome || item.usuarios?.nome || '',
         item.local,
         item.observacao || '',
         item.foto_ocorrencia_url || '',
@@ -1160,7 +1232,7 @@ function Consulta({ notify }) {
           <tbody>{records.map((item) => (
             <tr key={item.id}>
               <td>{formatDateTime(item.data_hora)}</td><td>{item.carros?.nome}</td><td>{item.quantidade}</td>
-              <td>{item.usuarios?.nome}</td><td>{item.local}</td><td>{item.observacao || '—'}</td>
+              <td>{item.usuario_nome || item.usuarios?.nome || '—'}</td><td>{item.local}</td><td>{item.observacao || '—'}</td>
             </tr>
           ))}</tbody>
         </table>
