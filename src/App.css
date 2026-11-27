@@ -98,6 +98,7 @@ input:focus, select:focus, textarea:focus {
 .carousel-header {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
 }
+.car-search { max-width: 520px; }
 .carousel-header h1 { margin: 0; font-size: 24px; letter-spacing: -0.3px; }
 .carousel-header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 .car-count-badge {
@@ -334,6 +335,19 @@ input:focus, select:focus, textarea:focus {
 .avatar { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #dceaf3; color: var(--blue-dark); font-size: 20px; font-weight: 900; }
 .filter-actions { display: flex; gap: 8px; }
 .filter-actions button { flex: 1; }
+.record-edit-note {
+  margin: 0 0 12px; padding: 10px 12px; border-radius: 8px;
+  color: var(--muted); background: var(--surface-alt); font-size: 13px;
+}
+.record-edit-card { margin-bottom: 16px; }
+.record-edit-card h2 { margin: 0; font-size: 18px; }
+.record-edit-fields {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.record-edit-wide { grid-column: 1 / -1; }
+.record-actions { flex-wrap: nowrap; }
+.record-actions button { min-width: 76px; }
+.admin-table { min-width: 900px; }
 .totals { padding: 12px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .totals strong { color: var(--blue-dark); }
 .totals span { color: var(--muted); }
@@ -519,6 +533,8 @@ th, td { border-bottom-color: #28384d; }
 
 @media (max-width: 700px) {
   .screen { padding: 18px 14px; }
+  .record-edit-fields { grid-template-columns: 1fr; }
+  .record-edit-wide { grid-column: auto; }
   .topbar { padding-right: 14px; padding-left: 14px; }
   .topbar-brand { gap: 9px; }
   .topbar-brand > img { width: 62px; height: 32px; }

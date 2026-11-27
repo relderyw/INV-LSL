@@ -16,6 +16,12 @@ function formatDateTime(value) {
   return `${date.toLocaleDateString('pt-BR')} ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
 }
 
+function toDateTimeLocal(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
 function useCarPhotos(carros, online) {
   const [photoMap, setPhotoMap] = useState({})
 
@@ -193,7 +199,7 @@ function App() {
         {tab === 'carros' && profile.perfil === 'admin' && <Carros notify={notify} />}
         {tab === 'locais' && profile.perfil === 'admin' && <Locais notify={notify} />}
         {tab === 'usuarios' && profile.perfil === 'admin' && <Usuarios notify={notify} />}
-        {tab === 'consulta' && <Consulta online={online} notify={notify} />}
+        {tab === 'consulta' && <Consulta profile={profile} online={online} notify={notify} />}
       </main>
       <nav className="bottom-nav" aria-label="Navegação principal">
         <button className={tab === 'inventario' ? 'active' : ''} onClick={() => setTab('inventario')}>
@@ -353,10 +359,13 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
   const [observacao, setObservacao] = useState('')
   const [manutencao, setManutencao] = useState(INITIAL_MANUTENCAO)
   const [activeSlide, setActiveSlide] = useState(0)
+  const [carSearch, setCarSearch] = useState('')
   const fileInput = useRef(null)
   const carouselRef = useRef(null)
 
   const photoMap = useCarPhotos(carros, online)
+  const searchTerm = carSearch.trim().toLocaleLowerCase('pt-BR')
+  const filteredCarros = carros.filter((item) => item.nome.toLocaleLowerCase('pt-BR').includes(searchTerm))
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000)
@@ -466,8 +475,8 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
 
   function scrollToSlide(index) {
     const track = carouselRef.current
-    if (!track || !carros.length) return
-    const clamped = Math.max(0, Math.min(index, carros.length - 1))
+    if (!track || !filteredCarros.length) return
+    const clamped = Math.max(0, Math.min(index, filteredCarros.length - 1))
     const card = track.children[clamped]
     if (card) {
       card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
@@ -538,9 +547,24 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
               <p>Toque na foto do carro para iniciar o inventário</p>
             </div>
             {carros.length > 0 && (
-              <span className="car-count-badge">{carros.length} {carros.length === 1 ? 'tipo' : 'tipos'}</span>
+              <span className="car-count-badge">
+                {filteredCarros.length}{searchTerm ? ` de ${carros.length}` : ''} {carros.length === 1 ? 'tipo' : 'tipos'}
+              </span>
             )}
           </div>
+
+          {carros.length > 0 && (
+            <label className="car-search">
+              Pesquisar carro
+              <input type="search" value={carSearch}
+                onChange={(event) => {
+                  setCarSearch(event.target.value)
+                  setActiveSlide(0)
+                  if (carouselRef.current) carouselRef.current.scrollLeft = 0
+                }}
+                placeholder="Digite o nome do carro" />
+            </label>
+          )}
 
           {loadingCarros ? (
             <div className="card empty-carousel">Carregando tipos de carros...</div>
@@ -550,10 +574,16 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
               <strong>Nenhum carro ativo encontrado</strong>
               <span>Cadastre ou ative um tipo de carro na aba Carros.</span>
             </div>
+          ) : filteredCarros.length === 0 ? (
+            <div className="card empty-carousel">
+              <CarPlaceholderIcon />
+              <strong>Nenhum carro encontrado</strong>
+              <span>Tente outro nome para pesquisar.</span>
+            </div>
           ) : (
             <>
               <div className="carousel-wrapper">
-                {carros.length > 1 && (
+                {filteredCarros.length > 1 && (
                   <button type="button" className="carousel-arrow prev"
                     onClick={() => scrollToSlide(activeSlide - 1)}
                     disabled={activeSlide === 0}
@@ -564,7 +594,7 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
 
                 <div ref={carouselRef} className="carousel-track" onScroll={handleCarouselScroll}
                   role="region" aria-label="Carrossel de tipos de carros">
-                  {carros.map((item) => {
+                  {filteredCarros.map((item) => {
                     const thumb = photoMap[item.id]
                     return (
                       <button key={item.id} type="button" className="card car-slide-card"
@@ -594,20 +624,20 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
                   })}
                 </div>
 
-                {carros.length > 1 && (
+                {filteredCarros.length > 1 && (
                   <button type="button" className="carousel-arrow next"
                     onClick={() => scrollToSlide(activeSlide + 1)}
-                    disabled={activeSlide >= carros.length - 1}
+                    disabled={activeSlide >= filteredCarros.length - 1}
                     aria-label="Próximo carro">
                     ›
                   </button>
                 )}
               </div>
 
-              {carros.length > 1 && (
+              {filteredCarros.length > 1 && (
                 <div className="carousel-controls">
                   <div className="carousel-dots" role="tablist" aria-label="Selecionar slide">
-                    {carros.map((item, index) => (
+                    {filteredCarros.map((item, index) => (
                       <button key={item.id} type="button"
                         className={`carousel-dot ${index === activeSlide ? 'active' : ''}`}
                         onClick={() => scrollToSlide(index)}
@@ -615,7 +645,7 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
                     ))}
                   </div>
                   <div className="carousel-pills">
-                    {carros.map((item, index) => (
+                    {filteredCarros.map((item, index) => (
                       <button key={item.id} type="button"
                         className={`car-pill ${index === activeSlide ? 'active' : ''}`}
                         onClick={() => selectCar(item.id)}>
@@ -1103,12 +1133,17 @@ function Locais({ notify }) {
   )
 }
 
-function Consulta({ online, notify }) {
+function Consulta({ profile, online, notify }) {
   const [records, setRecords] = useState([])
   const [carros, setCarros] = useState([])
   const [usuarios, setUsuarios] = useState([])
   const [locais, setLocais] = useState(LOCAIS)
   const [filters, setFilters] = useState({ data: '', carro: '', usuario: '', local: '' })
+  const [editingId, setEditingId] = useState(null)
+  const [editForm, setEditForm] = useState(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
+  const isAdmin = profile.perfil === 'admin'
 
   const load = useCallback(async () => {
     let query = supabase.from('registros_inventario').select('*, carros(nome), usuarios(nome, matricula)')
@@ -1170,6 +1205,109 @@ function Consulta({ online, notify }) {
     }
   }, [load, online])
 
+  function startEdit(item) {
+    if (!online) {
+      notify('Conecte-se à internet para editar registros.')
+      return
+    }
+    setEditingId(item.id)
+    setEditForm({
+      carro_id: item.carro_id,
+      quantidade: String(item.quantidade),
+      local: item.local,
+      observacao: item.observacao || '',
+      data_hora: toDateTimeLocal(item.data_hora),
+    })
+  }
+
+  function cancelEdit() {
+    setEditingId(null)
+    setEditForm(null)
+  }
+
+  async function saveEdit() {
+    if (!online || !editingId || !editForm) {
+      notify('Conecte-se à internet para editar registros.')
+      return
+    }
+    const quantidade = Number(editForm.quantidade)
+    const dataHora = new Date(editForm.data_hora)
+    if (!editForm.carro_id || !editForm.local.trim()) {
+      notify('Preencha o carro e o local.')
+      return
+    }
+    if (!Number.isSafeInteger(quantidade) || quantidade < 1) {
+      notify('A quantidade precisa ser um número inteiro maior que zero.')
+      return
+    }
+    if (Number.isNaN(dataHora.getTime())) {
+      notify('Informe uma data e hora válidas.')
+      return
+    }
+
+    setSavingEdit(true)
+    try {
+      const { data, error } = await supabase.from('registros_inventario').update({
+        carro_id: editForm.carro_id,
+        quantidade,
+        local: editForm.local.trim(),
+        observacao: editForm.observacao.trim() || null,
+        data_hora: dataHora.toISOString(),
+      }).eq('id', editingId).select('id').maybeSingle()
+      if (error) {
+        console.error('Falha ao editar registro do inventário', error)
+        notify('Não foi possível editar o registro no banco de dados.')
+        return
+      }
+      if (!data) {
+        notify('Registro não encontrado ou sem permissão para alterá-lo.')
+        return
+      }
+      notify('Registro atualizado no banco de dados.')
+      cancelEdit()
+      await load()
+    } catch (error) {
+      console.error('Falha ao editar registro do inventário', error)
+      notify('Não foi possível editar o registro no banco de dados.')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  async function deleteRecord(item) {
+    if (!online) {
+      notify('Conecte-se à internet para excluir registros.')
+      return
+    }
+    const confirmed = window.confirm(
+      `Excluir permanentemente o registro de ${item.carros?.nome || 'carro desconhecido'} (${item.quantidade})? Esta ação afeta o banco de dados e não pode ser desfeita.`
+    )
+    if (!confirmed) return
+
+    setDeletingId(item.id)
+    try {
+      const { data, error } = await supabase.from('registros_inventario')
+        .delete().eq('id', item.id).select('id').maybeSingle()
+      if (error) {
+        console.error('Falha ao excluir registro do inventário', error)
+        notify('Não foi possível excluir o registro do banco de dados.')
+        return
+      }
+      if (!data) {
+        notify('Registro não encontrado ou sem permissão para excluí-lo.')
+        return
+      }
+      if (editingId === item.id) cancelEdit()
+      notify('Registro excluído do banco de dados.')
+      await load()
+    } catch (error) {
+      console.error('Falha ao excluir registro do inventário', error)
+      notify('Não foi possível excluir o registro do banco de dados.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   async function download() {
     const rows = [
       ['Data/hora', 'Carro', 'Quantidade', 'Responsável', 'Local', 'Observação', 'Link da foto de ocorrência'],
@@ -1222,19 +1360,83 @@ function Consulta({ online, notify }) {
           <button className="primary" onClick={download}>Exportar CSV</button>
         </div>
       </div>
+      {isAdmin && !online && (
+        <p className="record-edit-note" role="status">
+          Edição e exclusão exigem conexão; as alterações são gravadas diretamente no banco de dados.
+        </p>
+      )}
+      {isAdmin && editingId && editForm && (
+        <form className="card form-card record-edit-card" onSubmit={(event) => { event.preventDefault(); saveEdit() }}>
+          <div className="form-card-head">
+            <h2>Editar registro</h2>
+            <span className="editing-pill">Gravado diretamente no banco</span>
+          </div>
+          <div className="record-edit-fields">
+            <label>Carro
+              <select value={editForm.carro_id}
+                onChange={(event) => setEditForm({ ...editForm, carro_id: event.target.value })} required>
+                {carros.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
+              </select>
+            </label>
+            <label>Quantidade
+              <input type="number" min="1" step="1" value={editForm.quantidade}
+                onChange={(event) => setEditForm({ ...editForm, quantidade: event.target.value })} required />
+            </label>
+            <label>Data e hora
+              <input type="datetime-local" value={editForm.data_hora}
+                onChange={(event) => setEditForm({ ...editForm, data_hora: event.target.value })} required />
+            </label>
+            <label>Local
+              <select value={editForm.local}
+                onChange={(event) => setEditForm({ ...editForm, local: event.target.value })} required>
+                {!locais.includes(editForm.local) && <option value={editForm.local}>{editForm.local}</option>}
+                {locais.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
+            <label className="record-edit-wide">Manutenção / observação
+              <textarea value={editForm.observacao}
+                onChange={(event) => setEditForm({ ...editForm, observacao: event.target.value })} />
+            </label>
+          </div>
+          <div className="filter-actions">
+            <button type="button" className="secondary" onClick={cancelEdit} disabled={savingEdit}>Cancelar</button>
+            <button type="submit" className="primary" disabled={!online || savingEdit}>
+              {savingEdit ? 'Salvando...' : 'Salvar alterações'}
+            </button>
+          </div>
+        </form>
+      )}
       <div className="totals card">
         <strong>Total geral: {totalGeral}</strong>
         {Object.entries(porCarro).map(([nome, total]) => <span key={nome}>{nome}: {total}</span>)}
       </div>
       <div className="table-wrap card">
-        <table>
-          <thead><tr><th>Data/hora</th><th>Carro</th><th>Qtd.</th><th>Responsável</th><th>Local</th><th>Manutenção / Obs.</th></tr></thead>
+        <table className={isAdmin ? 'admin-table' : ''}>
+          <thead><tr><th>Data/hora</th><th>Carro</th><th>Qtd.</th><th>Responsável</th><th>Local</th><th>Manutenção / Obs.</th>{isAdmin && <th>Ações</th>}</tr></thead>
           <tbody>{records.map((item) => (
             <tr key={item.id}>
               <td>{formatDateTime(item.data_hora)}</td><td>{item.carros?.nome}</td><td>{item.quantidade}</td>
               <td>{item.usuario_nome || item.usuarios?.nome || '—'}</td><td>{item.local}</td><td>{item.observacao || '—'}</td>
+              {isAdmin && (
+                <td>
+                  <div className="item-actions record-actions">
+                    <button type="button" className="secondary" onClick={() => startEdit(item)}
+                      disabled={!online || savingEdit || deletingId !== null || (editingId !== null && editingId !== item.id)}>
+                      {editingId === item.id ? 'Editando' : 'Editar'}
+                    </button>
+                    <button type="button" className="danger" onClick={() => deleteRecord(item)}
+                      disabled={!online || savingEdit || deletingId !== null}>
+                      {deletingId === item.id ? 'Excluindo...' : 'Excluir'}
+                    </button>
+                  </div>
+                </td>
+              )}
             </tr>
-          ))}</tbody>
+          ))}
+            {records.length === 0 && (
+              <tr><td colSpan={isAdmin ? 7 : 6}>Nenhum registro encontrado.</td></tr>
+            )}
+          </tbody>
         </table>
       </div>
     </section>
