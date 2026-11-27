@@ -14,8 +14,8 @@ export default defineConfig({
         short_name: 'LSL Inventário',
         description: 'Contagem móvel de gaiolas em armazém',
         lang: 'pt-BR',
-        theme_color: '#082c66',
-        background_color: '#f3f5f8',
+        theme_color: '#0b1423',
+        background_color: '#0b1423',
         display: 'standalone',
         start_url: '/',
         icons: [

@@ -272,21 +272,17 @@ function Login() {
   return (
     <div className="login-screen">
       <div className="auth-shell">
-        <section className="login-brand-panel">
-          <div className="login-brand-logo">
-            <img src="/lsl-logo.png" alt="LSL Transportes" />
-          </div>
-          <div className="login-brand-copy">
-            <span>LSL TRANSPORTES</span>
-            <h1>LSL - INVENTÁRIO</h1>
-            <p>Controle de inventário com praticidade, segurança e informação em tempo real.</p>
-          </div>
-          <div className="login-brand-footer">Acesso exclusivo para colaboradores</div>
-        </section>
+        <div className="login-brand-logo">
+          <img src="/lsl-logo.png" alt="LSL Transportes" />
+        </div>
+        <div className="login-brand-copy">
+          <span>LSL TRANSPORTES</span>
+          <h1>LSL - INVENTÁRIO</h1>
+        </div>
         <form className="card login-card" onSubmit={submit}>
           <div className="login-form-heading">
             <span>Acesso ao sistema</span>
-            <h2>Bem-vindo</h2>
+            <h2>Entrar</h2>
             <p>Entre com sua matrícula e PIN para continuar.</p>
           </div>
           <label>Matrícula
