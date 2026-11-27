@@ -175,7 +175,7 @@ function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-brand">
-          <img src="/lsl-logo.png" alt="LSL" />
+          <img src="/lsl-logo-white.png" alt="LSL" />
           <div>
             <strong>LSL - INVENTÁRIO</strong>
             <span>{profile.nome}</span>
@@ -265,7 +265,7 @@ function Login() {
       email: toEmail(matricula),
       password: pin,
     })
-    if (authError) setError('Matrícula ou PIN inválidos.')
+    if (authError) setError('Usuário ou PIN inválidos.')
     setBusy(false)
   }
 
@@ -273,7 +273,7 @@ function Login() {
     <div className="login-screen">
       <div className="auth-shell">
         <div className="login-brand-logo">
-          <img src="/lsl-logo.png" alt="LSL Transportes" />
+          <img src="/lsl-logo-white.png" alt="LSL Transportes" />
         </div>
         <div className="login-brand-copy">
           <span>LSL TRANSPORTES</span>
@@ -283,10 +283,11 @@ function Login() {
           <div className="login-form-heading">
             <span>Acesso ao sistema</span>
             <h2>Entrar</h2>
-            <p>Entre com sua matrícula e PIN para continuar.</p>
+            <p>Entre com seu usuário e PIN para continuar.</p>
           </div>
-          <label>Matrícula
-            <input value={matricula} onChange={(e) => setMatricula(e.target.value)} autoCapitalize="none" required />
+          <label>Usuário
+            <input value={matricula} onChange={(e) => setMatricula(e.target.value)}
+              autoCapitalize="none" autoComplete="username" required />
           </label>
           <label>PIN de 6 dígitos
             <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}

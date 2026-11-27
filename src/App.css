@@ -481,14 +481,8 @@ th, td { border-bottom-color: #28384d; }
 }
 .login-brand-logo {
   display: grid;
-  place-items: center;
-  width: 164px;
-  height: 78px;
-  padding: 10px;
+  width: 178px;
   margin-bottom: 28px;
-  overflow: hidden;
-  border-radius: 8px;
-  background: #fff;
 }
 .login-brand-logo img { display: block; width: 100%; height: auto; }
 .login-brand-copy { margin-bottom: 34px; }
@@ -537,7 +531,7 @@ th, td { border-bottom-color: #28384d; }
 }
 @media (max-width: 420px) {
   .login-screen { padding: 32px 24px; }
-  .login-brand-logo { width: 148px; height: 70px; margin-bottom: 24px; }
+  .login-brand-logo { width: 154px; margin-bottom: 24px; }
   .login-brand-copy { margin-bottom: 30px; }
   .login-brand-copy h1 { font-size: 24px; }
   .item-actions button { padding: 7px 9px; font-size: 12px; }

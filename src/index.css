@@ -1,9 +1,10 @@
 :root {
-  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: Inter, "Segoe UI Variable", Aptos, "Segoe UI", system-ui, -apple-system, sans-serif;
   color: #edf2f8;
   background: #0b1423;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
   --brand: #46d3c0;
   --brand-strong: #7ce1d4;
   --brand-soft: #183b48;

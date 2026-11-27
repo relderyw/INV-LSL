@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.png', 'lsl-logo.png'],
+      includeAssets: ['favicon.png', 'lsl-logo.png', 'lsl-logo-white.png'],
       manifest: {
         name: 'LSL - INVENTÁRIO',
         short_name: 'LSL Inventário',
