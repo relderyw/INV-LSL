@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase, isConfigured } from './lib/supabase'
 import { addPending, getPending, removePending, getCache, putCache } from './lib/offlineDb'
 import { resizeImage } from './lib/images'
@@ -72,6 +73,8 @@ function App() {
   const [online, setOnline] = useState(navigator.onLine)
   const [pendingCount, setPendingCount] = useState(0)
   const [toast, setToast] = useState('')
+  const [photoPreview, setPhotoPreview] = useState(null)
+  const closePhotoPreview = useCallback(() => setPhotoPreview(null), [])
 
   useEffect(() => {
     if (!isConfigured()) {
@@ -194,9 +197,12 @@ function App() {
       <main>
         {tab === 'inventario' && (
           <Inventario profile={profile} online={online} pendingCount={pendingCount}
-            syncPending={syncPending} refreshPending={refreshPending} notify={notify} />
+            syncPending={syncPending} refreshPending={refreshPending} notify={notify}
+            onEnlargePhoto={(src, alt) => setPhotoPreview({ src, alt })} />
         )}
-        {tab === 'carros' && profile.perfil === 'admin' && <Carros notify={notify} />}
+        {tab === 'carros' && profile.perfil === 'admin' && (
+          <Carros notify={notify} onEnlargePhoto={(src, alt) => setPhotoPreview({ src, alt })} />
+        )}
         {tab === 'locais' && profile.perfil === 'admin' && <Locais notify={notify} />}
         {tab === 'usuarios' && profile.perfil === 'admin' && <Usuarios profile={profile} notify={notify} />}
         {tab === 'consulta' && <Consulta profile={profile} online={online} notify={notify} />}
@@ -241,8 +247,59 @@ function App() {
           </>
         )}
       </nav>
+      <PhotoViewer photo={photoPreview} onClose={closePhotoPreview} />
       {toast && <div className="toast">{toast}</div>}
     </div>
+  )
+}
+
+function PhotoViewer({ photo, onClose }) {
+  const closeButtonRef = useRef(null)
+
+  useEffect(() => {
+    if (!photo) return undefined
+    const previousFocus = document.activeElement
+    const scrollY = window.scrollY
+    const previousBodyStyles = {
+      overflow: document.body.style.overflow,
+      position: document.body.style.position,
+      top: document.body.style.top,
+      width: document.body.style.width,
+    }
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+
+    document.body.style.position = 'fixed'
+    document.body.style.top = `-${scrollY}px`
+    document.body.style.width = '100%'
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', handleKeyDown)
+    closeButtonRef.current?.focus()
+
+    return () => {
+      Object.assign(document.body.style, previousBodyStyles)
+      window.removeEventListener('keydown', handleKeyDown)
+      window.scrollTo(0, scrollY)
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
+    }
+  }, [photo, onClose])
+
+  if (!photo) return null
+
+  return createPortal(
+    <div className="photo-lightbox" onClick={(event) => {
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <div className="photo-lightbox-dialog" role="dialog" aria-modal="true" aria-label="Foto ampliada">
+        <button ref={closeButtonRef} type="button" className="photo-lightbox-close"
+          onClick={onClose} aria-label="Fechar foto ampliada">
+          ×
+        </button>
+        <img src={photo.src} alt={photo.alt} />
+      </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -346,7 +403,7 @@ function buildObservacao(manutencao, observacaoLivre) {
   return partes.join(' | ') || null
 }
 
-function Inventario({ profile, online, pendingCount, syncPending, refreshPending, notify }) {
+function Inventario({ profile, online, pendingCount, syncPending, refreshPending, notify, onEnlargePhoto }) {
   const [carros, setCarros] = useState([])
   const [locais, setLocais] = useState(LOCAIS)
   const [loadingCarros, setLoadingCarros] = useState(true)
@@ -365,7 +422,10 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
 
   const photoMap = useCarPhotos(carros, online)
   const searchTerm = carSearch.trim().toLocaleLowerCase('pt-BR')
-  const filteredCarros = carros.filter((item) => item.nome.toLocaleLowerCase('pt-BR').includes(searchTerm))
+  const filteredCarros = carros.filter((item) =>
+    item.nome.toLocaleLowerCase('pt-BR').includes(searchTerm)
+    || (item.modelo || '').toLocaleLowerCase('pt-BR').includes(searchTerm)
+  )
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000)
@@ -479,7 +539,15 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
     const clamped = Math.max(0, Math.min(index, filteredCarros.length - 1))
     const card = track.children[clamped]
     if (card) {
-      card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+      const trackRect = track.getBoundingClientRect()
+      const cardRect = card.getBoundingClientRect()
+      const centeredLeft = track.scrollLeft + cardRect.left - trackRect.left
+        - (track.clientWidth - card.clientWidth) / 2
+      const maxScroll = track.scrollWidth - track.clientWidth
+      track.scrollTo({
+        left: Math.max(0, Math.min(centeredLeft, maxScroll)),
+        behavior: 'smooth',
+      })
       setActiveSlide(clamped)
     }
   }
@@ -487,11 +555,12 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
   function handleCarouselScroll() {
     const track = carouselRef.current
     if (!track || !track.children.length) return
-    const trackCenter = track.scrollLeft + track.clientWidth / 2
+    const trackRect = track.getBoundingClientRect()
+    const trackCenter = trackRect.left + track.clientWidth / 2
     let closestIndex = 0
     let closestDistance = Infinity
     Array.from(track.children).forEach((child, idx) => {
-      const childCenter = child.offsetLeft + child.offsetWidth / 2
+      const childCenter = child.getBoundingClientRect().left + child.clientWidth / 2
       const distance = Math.abs(trackCenter - childCenter)
       if (distance < closestDistance) {
         closestDistance = distance
@@ -544,7 +613,7 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
           <div className="carousel-header">
             <div>
               <h1>Tipos de Carros</h1>
-              <p>Toque na foto do carro para iniciar o inventário</p>
+              <p>Toque na foto para ampliar ou inicie o inventário no botão</p>
             </div>
             {carros.length > 0 && (
               <span className="car-count-badge">
@@ -555,14 +624,14 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
 
           {carros.length > 0 && (
             <label className="car-search">
-              Pesquisar carro
+              Pesquisar carro ou modelo
               <input type="search" value={carSearch}
                 onChange={(event) => {
                   setCarSearch(event.target.value)
                   setActiveSlide(0)
                   if (carouselRef.current) carouselRef.current.scrollLeft = 0
                 }}
-                placeholder="Digite o nome do carro" />
+                placeholder="Digite o nome do carro ou modelo" />
             </label>
           )}
 
@@ -588,7 +657,9 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
                     onClick={() => scrollToSlide(activeSlide - 1)}
                     disabled={activeSlide === 0}
                     aria-label="Carro anterior">
-                    ‹
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m15 18-6-6 6-6" />
+                    </svg>
                   </button>
                 )}
 
@@ -597,8 +668,7 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
                   {filteredCarros.map((item) => {
                     const thumb = photoMap[item.id]
                     return (
-                      <button key={item.id} type="button" className="card car-slide-card"
-                        onClick={() => selectCar(item.id)}>
+                      <article key={item.id} className="card car-slide-card">
                         <div className="car-slide-media">
                           {thumb ? (
                             <img src={thumb} alt={`Foto de ${item.nome}`} loading="lazy" />
@@ -609,17 +679,28 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
                             </div>
                           )}
                           <div className="car-slide-overlay">
-                            <span>Toque para inventariar</span>
+                            <span>Foto do carro</span>
                           </div>
                         </div>
                         <div className="car-slide-body">
                           <h2>{item.nome}</h2>
+                          {item.modelo && <p className="car-slide-model">Modelo: {item.modelo}</p>}
                           <p className="car-slide-dims">
                             {item.comprimento ?? '--'} × {item.largura ?? '--'} × {item.altura ?? '--'} m
                           </p>
-                          <span className="car-slide-cta">Iniciar inventário →</span>
+                          <div className="car-slide-actions">
+                            <button type="button" className="car-slide-zoom"
+                              onClick={() => onEnlargePhoto(thumb, `Foto de ${item.nome}`)}
+                              disabled={!thumb}>
+                              1. Ampliar a foto
+                            </button>
+                            <button type="button" className="car-slide-cta"
+                            onClick={() => selectCar(item.id)}>
+                              2. Inventário
+                            </button>
+                          </div>
                         </div>
-                      </button>
+                      </article>
                     )
                   })}
                 </div>
@@ -629,7 +710,9 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
                     onClick={() => scrollToSlide(activeSlide + 1)}
                     disabled={activeSlide >= filteredCarros.length - 1}
                     aria-label="Próximo carro">
-                    ›
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m15 18-6-6 6-6" />
+                    </svg>
                   </button>
                 )}
               </div>
@@ -668,7 +751,11 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
           <article className="card inventory-card">
             <div className="car-header">
               {carPhoto ? (
-                <img src={carPhoto} alt={`Foto de ${carro.nome}`} />
+                <button type="button" className="car-header-photo photo-zoom-trigger"
+                  onClick={() => onEnlargePhoto(carPhoto, `Foto de ${carro.nome}`)}
+                  aria-label={`Ampliar foto de ${carro.nome}`}>
+                  <img src={carPhoto} alt="" />
+                </button>
               ) : (
                 <div className="photo-placeholder">
                   <CarPlaceholderIcon />
@@ -676,6 +763,7 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
               )}
               <div>
                 <h1>{carro.nome}</h1>
+                {carro.modelo && <p className="inventory-car-model">Modelo: {carro.modelo}</p>}
                 <span className="capacity">
                   {carro.comprimento ?? '--'} × {carro.largura ?? '--'} × {carro.altura ?? '--'} m
                 </span>
@@ -790,7 +878,7 @@ function Inventario({ profile, online, pendingCount, syncPending, refreshPending
   )
 }
 
-function Carros({ notify }) {
+function Carros({ notify, onEnlargePhoto }) {
   const [items, setItems] = useState([])
   const [form, setForm] = useState({ nome: '', modelo: '', comprimento: '', largura: '', altura: '' })
   const [foto, setFoto] = useState(null)
@@ -935,7 +1023,7 @@ function Carros({ notify }) {
             onChange={(e) => setForm({ ...form, modelo: e.target.value })} />
         </label>
         <div className="field">
-          <span>Foto do veículo (câmera ou galeria)</span>
+          <span>Foto do carro (câmera ou galeria)</span>
           <input ref={fotoInputRef} type="file" accept="image/*" capture="environment" hidden
             onChange={handleFileChange} />
           <button type="button" className="file-dropzone" onClick={() => fotoInputRef.current?.click()}>
@@ -976,9 +1064,15 @@ function Carros({ notify }) {
           const thumb = photoMap[item.id]
           return (
             <article className={`card list-item car-list-item ${!item.ativo ? 'inactive-item' : ''}`} key={item.id}>
-              <div className="car-list-thumb">
-                {thumb ? <img src={thumb} alt={item.nome} loading="lazy" /> : <CarPlaceholderIcon />}
-              </div>
+              {thumb ? (
+                <button type="button" className="car-list-thumb photo-zoom-trigger"
+                  onClick={() => onEnlargePhoto(thumb, `Foto de ${item.nome}`)}
+                  aria-label={`Ampliar foto de ${item.nome}`}>
+                  <img src={thumb} alt="" loading="lazy" />
+                </button>
+              ) : (
+                <div className="car-list-thumb"><CarPlaceholderIcon /></div>
+              )}
               <div className="car-list-info">
                 <div className="car-list-title">
                   <strong>{item.nome}</strong>
@@ -1234,7 +1328,7 @@ function Consulta({ profile, online, notify }) {
   const isAdmin = profile.perfil === 'admin'
 
   const load = useCallback(async () => {
-    let query = supabase.from('registros_inventario').select('*, carros(nome), usuarios(nome, matricula)')
+    let query = supabase.from('registros_inventario').select('*, carros(nome, modelo), usuarios(nome, matricula)')
       .order('data_hora', { ascending: false })
     if (filters.data) {
       query = query.gte('data_hora', `${filters.data}T00:00:00`).lte('data_hora', `${filters.data}T23:59:59`)
@@ -1398,10 +1492,11 @@ function Consulta({ profile, online, notify }) {
 
   async function download() {
     const rows = [
-      ['Data/hora', 'Carro', 'Quantidade', 'Responsável', 'Local', 'Observação', 'Link da foto de ocorrência'],
+      ['Data/hora', 'Carro', 'Modelo', 'Quantidade', 'Responsável', 'Local', 'Observação', 'Link da foto de ocorrência'],
       ...records.map((item) => [
         formatDateTime(item.data_hora),
         item.carros?.nome || '',
+        item.carros?.modelo || '',
         item.quantidade,
         item.usuario_nome || item.usuarios?.nome || '',
         item.local,
